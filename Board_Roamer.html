@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Board Roamer</title>
+<meta name="claude:search" content="A small browser game where you move a circle around a chess board with WASD or the arrow keys. Has a main menu with New Game, Continue and Settings, and a setting to upload your own image to replace the circle. Rows and columns flash red and a rook sweeps across them, so you dodge to survive, then a row of yellow lasers aims at you and fires fast volleys one after another. Dark slate-green board with a gold piece.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&display=swap">
+<style>
+:root{
+  --bg:#eef1ee; --ink:#15211f; --panel:#ffffff; --line:#c5cfca; --accent:#c98a0b; --accent-ink:#1b1200; --muted:#5d6b67;
+  box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){--bg:#101a19; --ink:#e8efec; --panel:#192827; --line:#2c4240; --accent:#f2b134; --accent-ink:#1b1200; --muted:#93a8a3; color-scheme:dark;}
+}
+:root[data-theme="dark"]{--bg:#101a19; --ink:#e8efec; --panel:#192827; --line:#2c4240; --accent:#f2b134; --accent-ink:#1b1200; --muted:#93a8a3; color-scheme:dark;}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:"Bricolage Grotesque",system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+#game{position:fixed;inset:0;display:none;align-items:center;justify-content:center}
+#game.on{display:flex}
+canvas{display:block;max-width:100%;max-height:100%}
+#hud{position:fixed;top:calc(env(safe-area-inset-top,0px) + 12px);left:12px;display:flex;gap:10px;align-items:center;font-size:14px;color:var(--muted)}
+.screen{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;background:var(--bg)}
+.screen.on{display:flex}
+h1{font-size:clamp(40px,9vw,72px);line-height:1;margin:0 0 10px;font-weight:700;letter-spacing:-0.02em}
+h2{margin:0 0 6px;font-size:32px}
+.btn{font:inherit;font-weight:500;font-size:18px;min-width:230px;padding:13px 22px;border-radius:10px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;transition:transform .12s, border-color .12s}
+.btn:hover:not(:disabled){border-color:var(--accent);transform:translateY(-1px)}
+.btn:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.small{min-width:0;font-size:14px;padding:7px 14px}
+.card{background:var(--panel);border:1.5px solid var(--line);border-radius:14px;padding:22px;width:min(420px,100%);display:flex;flex-direction:column;gap:14px}
+.row{display:flex;align-items:center;gap:14px}
+#preview{width:72px;height:72px;border-radius:50%;background:var(--bg);border:1.5px solid var(--line);flex:none}
+label.check{display:flex;gap:8px;align-items:center;font-size:15px}
+p.note{margin:0;color:var(--muted);font-size:14px}
+#hpw{width:140px;height:12px;border-radius:6px;background:var(--line);overflow:hidden}
+#hp{display:block;height:100%;width:100%;background:#d93a2f;transition:width .15s}
+#tm{min-width:46px;font-variant-numeric:tabular-nums}
+#wv{min-width:58px;font-weight:700;color:var(--accent)}
+#settings{overflow:auto;justify-content:flex-start}
+#settings .card{margin:auto}
+.sep{border:0;border-top:1.5px solid var(--line);margin:0;width:100%}
+#vol{flex:1;min-width:0;accent-color:var(--accent)}
+#volv{min-width:40px;text-align:right;font-variant-numeric:tabular-nums;font-size:14px;color:var(--muted)}
+</style>
+</head>
+<body>
+
+<div id="menu" class="screen on">
+  <h1>Board Roamer</h1>
+  <button class="btn primary" id="bNew">New Game</button>
+  <button class="btn" id="bCont">Continue</button>
+  <button class="btn" id="bSet">Settings</button>
+</div>
+
+<div id="settings" class="screen">
+  <div class="card">
+    <h2>Settings</h2>
+    <div class="row">
+      <canvas id="preview" width="72" height="72"></canvas>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <button class="btn small" id="bUp">Upload image</button>
+        <button class="btn small" id="bReset">Use circle</button>
+      </div>
+    </div>
+    <input type="file" id="file" accept="image/*" hidden>
+    <label class="check"><input type="checkbox" id="crop" checked> Crop image to a circle</label>
+    <p class="note" id="msg">Your image replaces the circle you move.</p>
+    <hr class="sep">
+    <label class="check"><input type="checkbox" id="mOn" checked> Background music</label>
+    <div class="row"><span>Volume</span><input type="range" id="vol" min="0" max="100" step="1" aria-label="Music volume"><span id="volv">50%</span></div>
+    <div class="row">
+      <button class="btn small" id="mUp">Upload music</button>
+      <button class="btn small" id="mReset">Use default</button>
+    </div>
+    <input type="file" id="mfile" accept="audio/*" hidden>
+    <p class="note" id="mmsg">Playing the built-in track.</p>
+    <button class="btn" id="bBack">Back</button>
+  </div>
+</div>
+
+<div id="over" class="screen">
+  <h1>Game over</h1>
+  <p class="note" id="score"></p>
+  <button class="btn primary" id="bRetry">Retry</button>
+  <button class="btn" id="bOverMenu">Main menu</button>
+</div>
+
+<div id="game">
+  <canvas id="c"></canvas>
+  <div id="hud"><button class="btn small" id="bMenu">Menu</button><span id="hpw"><span id="hp"></span></span><span id="tm">0.0s</span><span id="wv"></span><span>WASD or arrows · Esc for menu</span></div>
+</div>
+
+<script>
+(function(){
+  var $ = function(id){return document.getElementById(id)};
+  var N = 8, SPEED = 4.2, R = 0.5, SPAWN = 0.6, LIGHT = 0.5, HOLD = 0.2, RUN = 0.15, DMG = 20, LDMG = 15, POP = 0.6, GAP = 0.1, BOLT = 16, BL = 1.1, IFR = 1;
+  var state = {x:3.5, y:3.5}, hp = 100, elapsed = 0, spawnAcc = 0, hurt = 0, attacks = [], bolts = [], lz = null, phase = 'rooks', phaseT = 0, waveLen = 7, laserLen = 7;
+  var settings = {img:null, crop:true, vol:0.5, music:true, musicName:null};
+  var imgEl = null, running = false, last = 0, keys = {};
+
+  // Chess piece waves (bishops, knights, queens, king, pawns)
+  var hz = [], lastKind = 'rooks', wallDir = 0, lastGap = -1;
+  var WAVES = ['rooks','lasers','bishops','knights','queens','king','pawns'];
+  var LABEL = {rooks:'Rooks', lasers:'Lasers', bishops:'Bishops', knights:'Knights', queens:'Queens', king:'King', pawns:'Pawns', gap:''};
+  var INTV = {bishops:0.7, knights:0.9, queens:1.5, pawns:1.7};
+  var KN = [[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]];
+  var KW = 1.0, QW = 1.3, KGW = 0.6, KGS = 0.9, PW = 0.7, PSP = 3;
+
+  function cellOf(v){ return Math.max(0, Math.min(N-1, Math.floor(v))); }
+  function hitPlayer(d){
+    if(hurt > 0) return false;
+    hp -= d; hurt = IFR;
+    if(hp <= 0){ hp = 0; $('hp').style.width = '0%'; die(); return true; }
+    return false;
+  }
+  function near(cells, hw){
+    for(var i = 0; i < cells.length; i++) if(Math.abs(state.x - (cells[i][0] + 0.5)) < hw && Math.abs(state.y - (cells[i][1] + 0.5)) < hw) return true;
+    return false;
+  }
+  function bCells(k){ var o = []; for(var c = 0; c < N; c++){ var r = k.d > 0 ? c - k.k : k.k - c; if(r >= 0 && r < N) o.push([c, r]); } return o; }
+  function bRange(k){
+    var lo, hi;
+    if(k.d > 0){ lo = Math.max(0, k.k); hi = Math.min(N, N + k.k); } else { lo = Math.max(0, k.k + 1 - N); hi = Math.min(N, k.k + 1); }
+    k.lo = lo - 0.5; k.hi = hi + 0.5;
+  }
+  function bPos(k, t){ var p = Math.min(1, Math.max(0, (t - LIGHT - HOLD)/RUN)); return k.dir > 0 ? k.lo + p*(k.hi - k.lo) : k.hi - p*(k.hi - k.lo); }
+  function nCells(k){ var o = []; for(var i = 0; i < 8; i++){ var x = k.kx + KN[i][0], y = k.ky + KN[i][1]; if(x >= 0 && x < N && y >= 0 && y < N) o.push([x, y]); } return o; }
+  function qCells(k){ var o = []; for(var x = 0; x < N; x++) for(var y = 0; y < N; y++){ var dx = x - k.cx, dy = y - k.cy; if(dx === 0 || dy === 0 || Math.abs(dx) === Math.abs(dy)) o.push([x, y]); } return o; }
+  function kgCells(x, y){ var o = []; for(var i = -1; i <= 1; i++) for(var j = -1; j <= 1; j++){ var a = x + i, b = y + j; if(a >= 0 && a < N && b >= 0 && b < N) o.push([a, b]); } return o; }
+  function kingAim(k){ k.tx = k.x + Math.sign(cellOf(state.x) - k.x); k.ty = k.y + Math.sign(cellOf(state.y) - k.y); }
+  function newKing(){
+    var e = Math.floor(Math.random()*4), r = Math.floor(Math.random()*N);
+    var k = {type:'k', x: e < 2 ? r : (e === 2 ? 0 : N-1), y: e < 2 ? (e === 0 ? 0 : N-1) : r, t:0, struck:false};
+    kingAim(k); return k;
+  }
+  function pawnPos(k){ return k.t < PW ? -0.5 : -0.5 + (k.t - PW)*PSP; }
+  function pawnXY(k, c, pos){ var f = (k.dir % 2 === 0) ? pos : N - pos; return k.dir < 2 ? [c + 0.5, f] : [f, c + 0.5]; }
+  function spawnWall(){
+    var g = lastGap < 0 ? Math.floor(Math.random()*(N-1)) : Math.max(0, Math.min(N-2, lastGap + Math.floor(Math.random()*7) - 3));
+    lastGap = g;
+    var gaps = [], c;
+    for(c = 0; c < N; c++) gaps.push(c === g || c === g + 1);
+    if(Math.random() < 0.5){
+      var opts = []; for(c = 0; c < N; c++) if(c < g - 1 || c > g + 2) opts.push(c);
+      if(opts.length) gaps[opts[Math.floor(Math.random()*opts.length)]] = true;
+    }
+    hz.push({type:'p', dir:wallDir, gaps:gaps, t:0});
+  }
+  function spawnHz(kind){
+    var cx = cellOf(state.x), cy = cellOf(state.y);
+    if(kind === 'bishops'){
+      var d = Math.random() < 0.5 ? 1 : -1;
+      var b = {type:'b', d:d, k: d > 0 ? cx - cy : cx + cy, t:0, dir: Math.random() < 0.5 ? 1 : -1, hit:false};
+      bRange(b); hz.push(b);
+    } else if(kind === 'knights'){
+      var opts = [];
+      for(var i = 0; i < 8; i++){ var x = cx + KN[i][0], y = cy + KN[i][1]; if(x >= 0 && x < N && y >= 0 && y < N) opts.push([x, y]); }
+      var o = opts[Math.floor(Math.random()*opts.length)];
+      hz.push({type:'n', kx:o[0], ky:o[1], t:0, struck:false});
+    } else if(kind === 'queens'){
+      hz.push({type:'q', cx: cellOf(cx + Math.floor(Math.random()*3) - 1), cy: cellOf(cy + Math.floor(Math.random()*3) - 1), t:0, struck:false});
+    } else if(kind === 'pawns'){ spawnWall(); }
+  }
+  function pickWave(){ var c = WAVES.filter(function(w){ return w !== lastKind; }); return c[Math.floor(Math.random()*c.length)]; }
+  function startWave(kind){
+    lastKind = kind; phase = kind; phaseT = 0; waveLen = 5 + Math.random()*5; spawnAcc = kind === 'rooks' ? 0 : (INTV[kind] || 0)*0.5;
+    $('wv').textContent = LABEL[kind];
+    if(kind === 'lasers'){ laserLen = waveLen; lz = startLasers(); }
+    else if(kind === 'king') hz.push(newKing());
+    else if(kind === 'pawns'){ wallDir = Math.floor(Math.random()*4); lastGap = -1; }
+  }
+  function updateHz(dt){
+    var T0 = LIGHT + HOLD;
+    for(var i = hz.length - 1; i >= 0; i--){
+      var k = hz[i]; k.t += dt;
+      if(k.type === 'b'){
+        if(k.t > T0 && !k.hit && hurt <= 0){
+          var a = bPos(k, Math.max(k.t - dt, T0)), b = bPos(k, k.t), px = state.x, py = state.y;
+          var perp = (k.d > 0 ? Math.abs(px - py - k.k) : Math.abs(px + py - k.k - 1))/Math.SQRT2;
+          if(perp < 0.72 && px > Math.min(a, b) - 0.85 && px < Math.max(a, b) + 0.85){ k.hit = true; if(hitPlayer(DMG)) return; }
+        }
+        if(k.t > T0 + RUN) hz.splice(i, 1);
+      } else if(k.type === 'n'){
+        if(!k.struck && k.t >= KW){ k.struck = true; if(near(nCells(k), 0.75) && hitPlayer(DMG)) return; }
+        if(k.t > KW + 0.3) hz.splice(i, 1);
+      } else if(k.type === 'q'){
+        if(!k.struck && k.t >= QW){ k.struck = true; if(near(qCells(k), 0.75) && hitPlayer(DMG)) return; }
+        if(k.t > QW + 0.3) hz.splice(i, 1);
+      } else if(k.type === 'k'){
+        if(!k.struck && k.t >= KGW){ k.struck = true; k.x = k.tx; k.y = k.ty; if(near(kgCells(k.x, k.y), 0.75) && hitPlayer(DMG)) return; }
+        if(k.t >= KGS){
+          if(phase !== 'king'){ hz.splice(i, 1); continue; }
+          k.t = 0; k.struck = false; kingAim(k);
+        }
+      } else if(k.type === 'p'){
+        var pos = pawnPos(k);
+        if(k.t >= PW && hurt <= 0){
+          for(var c = 0; c < N; c++){
+            if(k.gaps[c]) continue;
+            var q = pawnXY(k, c, pos);
+            if(Math.hypot(state.x - q[0], state.y - q[1]) < 0.8){ if(hitPlayer(DMG)) return; break; }
+          }
+        }
+        if(pos > N + 0.6) hz.splice(i, 1);
+      }
+    }
+  }
+  function fillCells(list, m, cell, style){ ctx.fillStyle = style; for(var i = 0; i < list.length; i++) ctx.fillRect(m + list[i][0]*cell, m + list[i][1]*cell, cell, cell); }
+  function glyph(ch, gx, gy, m, cell){ var X = m + gx*cell, Y = m + gy*cell; ctx.strokeStyle = '#fff'; ctx.fillStyle = '#1a0d0d'; ctx.strokeText(ch, X, Y); ctx.fillText(ch, X, Y); }
+  function warnStyle(t, w, fl){ return t < w ? 'rgba(225,40,40,' + (0.62*Math.min(1, t/Math.min(w, 0.4))) + ')' : 'rgba(255,110,60,' + (0.9*Math.max(0, 1 - (t - w)/fl)) + ')'; }
+  function drawHz(m, cell, top){
+    if(!hz.length) return;
+    ctx.save(); ctx.font = (cell*0.95) + 'px serif'; ctx.lineJoin = 'round'; ctx.lineWidth = cell*0.06; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for(var i = 0; i < hz.length; i++){
+      var k = hz[i];
+      if(k.type === 'b'){
+        if(!top) fillCells(bCells(k), m, cell, 'rgba(225,40,40,' + (0.62*Math.min(1, k.t/LIGHT)) + ')');
+        else if(k.t > LIGHT + HOLD){ var bx = bPos(k, k.t); glyph('♝', bx, k.d > 0 ? bx - k.k : k.k + 1 - bx, m, cell); }
+      } else if(k.type === 'n'){
+        if(!top) fillCells(nCells(k), m, cell, warnStyle(k.t, KW, 0.3));
+        else glyph('♞', k.kx + 0.5, k.ky + 0.5 - (k.t < KW ? Math.abs(Math.sin(k.t*7))*0.12 : 0), m, cell);
+      } else if(k.type === 'q'){
+        if(!top) fillCells(qCells(k), m, cell, warnStyle(k.t, QW, 0.3));
+        else glyph('♛', k.cx + 0.5, k.cy + 0.5, m, cell);
+      } else if(k.type === 'k'){
+        if(!top) fillCells(kgCells(k.tx, k.ty), m, cell, k.t < KGW ? 'rgba(225,40,40,' + (0.62*Math.min(1, k.t/0.25)) + ')' : 'rgba(255,110,60,' + (0.9*Math.max(0, 1 - (k.t - KGW)/0.25)) + ')');
+        else {
+          if(k.t < KGW && (k.tx !== k.x || k.ty !== k.y)){ ctx.globalAlpha = 0.35; glyph('♚', k.tx + 0.5, k.ty + 0.5, m, cell); ctx.globalAlpha = 1; }
+          glyph('♚', k.x + 0.5, k.y + 0.5, m, cell);
+        }
+      } else if(k.type === 'p'){
+        for(var c = 0; c < N; c++){
+          if(k.gaps[c]) continue;
+          if(!top){
+            if(k.t < PW){ var ex = k.dir === 2 ? 0 : (k.dir === 3 ? N-1 : c), ey = k.dir === 0 ? 0 : (k.dir === 1 ? N-1 : c); fillCells([[ex, ey]], m, cell, 'rgba(225,40,40,' + (0.3 + 0.3*Math.abs(Math.sin(k.t*10))) + ')'); }
+          } else if(k.t >= PW){ var q = pawnXY(k, c, pawnPos(k)); glyph('♟︎', q[0], q[1], m, cell); }
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  function load(k){ try{ return JSON.parse(localStorage.getItem(k)); }catch(e){ return null; } }
+  function save(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); return true; }catch(e){ return false; } }
+
+  var savedPos = load('roamer-pos');
+  var savedSet = load('roamer-settings');
+  if(savedSet){ settings = savedSet; if(settings.img) setImg(settings.img); }
+  if(typeof settings.vol !== 'number') settings.vol = 0.5;
+  $('crop').checked = settings.crop !== false;
+  refresh();
+
+  function setImg(src){
+    var im = new Image();
+    im.onload = function(){ imgEl = im; drawPreview(); };
+    im.src = src;
+  }
+  function refresh(){ $('bCont').disabled = !(savedPos && typeof savedPos.x === 'number'); drawPreview(); }
+
+  function drawPiece(g, cx, cy, r){
+    if(imgEl){
+      g.save();
+      if(settings.crop !== false){ g.beginPath(); g.arc(cx, cy, r, 0, Math.PI*2); g.clip(); }
+      var s = Math.min(imgEl.width, imgEl.height), sx = (imgEl.width - s)/2, sy = (imgEl.height - s)/2;
+      if(settings.crop !== false){ g.drawImage(imgEl, sx, sy, s, s, cx-r, cy-r, r*2, r*2); }
+      else { var k = (r*2)/Math.max(imgEl.width, imgEl.height); g.drawImage(imgEl, cx-imgEl.width*k/2, cy-imgEl.height*k/2, imgEl.width*k, imgEl.height*k); }
+      g.restore();
+      if(settings.crop !== false){ g.beginPath(); g.arc(cx, cy, r, 0, Math.PI*2); g.lineWidth = Math.max(2, r*0.08); g.strokeStyle = '#f2b134'; g.stroke(); }
+    } else {
+      g.beginPath(); g.arc(cx, cy+r*0.12, r, 0, Math.PI*2); g.fillStyle = 'rgba(0,0,0,.28)'; g.fill();
+      g.beginPath(); g.arc(cx, cy, r, 0, Math.PI*2); g.fillStyle = '#f2b134'; g.fill();
+      g.lineWidth = Math.max(2, r*0.1); g.strokeStyle = '#7a4d00'; g.stroke();
+    }
+  }
+  function drawPreview(){
+    var p = $('preview'), g = p.getContext('2d');
+    g.clearRect(0,0,72,72); drawPiece(g, 36, 36, 28);
+  }
+
+  // Menu wiring
+  function show(id){
+    ['menu','settings','over'].forEach(function(s){ $(s).classList.toggle('on', s === id); });
+    $('game').classList.toggle('on', id === 'game');
+    running = (id === 'game');
+    if(running){ last = performance.now(); requestAnimationFrame(loop); resize(); }
+  }
+  $('bNew').onclick = function(){ begin(null); };
+  $('bRetry').onclick = function(){ begin(null); };
+  $('bOverMenu').onclick = function(){ show('menu'); };
+  function begin(s){ state = {x: s ? s.x : 3.5, y: s ? s.y : 3.5}; hp = (s && s.hp) || 100; elapsed = (s && s.time) || 0; attacks = []; bolts = []; hz = []; lz = null; phase = 'rooks'; lastKind = 'rooks'; $('wv').textContent = LABEL.rooks; phaseT = 0; waveLen = 5 + Math.random()*5; spawnAcc = 0; hurt = 0; keys = {}; persist(); show('game'); }
+  $('bCont').onclick = function(){ if(savedPos){ begin(savedPos); } };
+  $('bSet').onclick = function(){ show('settings'); };
+  $('bBack').onclick = function(){ show('menu'); };
+  $('bMenu').onclick = toMenu;
+  function toMenu(){ persist(); keys = {}; show('menu'); }
+  function persist(){ savedPos = {x:state.x, y:state.y, hp:hp, time:elapsed}; save('roamer-pos', savedPos); refresh(); }
+
+  // Settings
+  $('bUp').onclick = function(){ $('file').click(); };
+  $('crop').onchange = function(){ settings.crop = $('crop').checked; save('roamer-settings', settings); drawPreview(); };
+  $('bReset').onclick = function(){ imgEl = null; settings.img = null; save('roamer-settings', settings); drawPreview(); $('msg').textContent = 'Back to the circle.'; };
+  $('file').onchange = function(e){
+    var f = e.target.files && e.target.files[0];
+    if(!f) return;
+    if(f.type.indexOf('image/') !== 0){ $('msg').textContent = 'That file isn’t an image. Choose a PNG, JPG, GIF or WebP.'; return; }
+    var rd = new FileReader();
+    rd.onload = function(){
+      var im = new Image();
+      im.onload = function(){
+        // Downscale so it stays small enough to remember
+        var m = 256, k = Math.min(1, m/Math.max(im.width, im.height));
+        var c = document.createElement('canvas'); c.width = Math.round(im.width*k); c.height = Math.round(im.height*k);
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        var url = c.toDataURL('image/png');
+        settings.img = url; imgEl = c.width ? im : null;
+        setImg(url);
+        $('msg').textContent = save('roamer-settings', settings) ? 'Image set. It will be your piece.' : 'Image set for this session only (the browser wouldn’t save it).';
+      };
+      im.onerror = function(){ $('msg').textContent = 'Couldn’t read that image. Try another file.'; };
+      im.src = rd.result;
+    };
+    rd.readAsDataURL(f);
+    e.target.value = '';
+  };
+
+  // Music
+  var actx = null, master = null, musicEl = null, customBlob = null, customBuf = null, bufSrc = null, customUrl = null, hasCustom = false;
+  var defTimer = null, defStep = 0, defNext = 0, started = false, STEP = 60/110/2;
+  var CH = [[220,261.63,329.63,440],[174.61,220,261.63,349.23],[261.63,329.63,392,523.25],[196,246.94,293.66,392]];
+  var BASS = [110,87.31,130.81,98], PAT = [0,1,2,3,2,1,2,3];
+
+  function idb(cb){
+    try{
+      var q = indexedDB.open('roamer', 1);
+      q.onupgradeneeded = function(){ q.result.createObjectStore('kv'); };
+      q.onsuccess = function(){ cb(q.result); };
+      q.onerror = function(){ cb(null); };
+    }catch(e){ cb(null); }
+  }
+  function idbGet(k, cb){ idb(function(db){ if(!db) return cb(null); try{ var r = db.transaction('kv').objectStore('kv').get(k); r.onsuccess = function(){ cb(r.result || null); }; r.onerror = function(){ cb(null); }; }catch(e){ cb(null); } }); }
+  function idbPut(k, v, cb){ idb(function(db){ if(!db) return cb(false); try{ var t = db.transaction('kv','readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = function(){ cb(true); }; t.onerror = t.onabort = function(){ cb(false); }; }catch(e){ cb(false); } }); }
+  function idbDel(k){ idb(function(db){ if(!db) return; try{ db.transaction('kv','readwrite').objectStore('kv').delete(k); }catch(e){} }); }
+
+  function ensureAudio(){
+    if(actx) return true;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if(!AC) return false;
+    actx = new AC(); master = actx.createGain(); master.connect(actx.destination); applyVol();
+    return true;
+  }
+  function level(){ return settings.music !== false ? Math.pow(settings.vol, 2) : 0; }
+  function applyVol(){ if(master) master.gain.value = level(); if(musicEl) musicEl.volume = Math.max(0, Math.min(1, level())); }
+  function tone(f, t, d, type, g){
+    var o = actx.createOscillator(), a = actx.createGain();
+    o.type = type; o.frequency.value = f;
+    a.gain.setValueAtTime(0.0001, t); a.gain.linearRampToValueAtTime(g, t + 0.012); a.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(a); a.connect(master); o.start(t); o.stop(t + d + 0.05);
+  }
+  function sched(){
+    while(defNext < actx.currentTime + 0.2){
+      var bar = Math.floor(defStep/8) % 4, i = defStep % 8;
+      tone(CH[bar][PAT[i]], defNext, STEP*1.8, 'triangle', 0.22);
+      if(i === 0 || i === 4) tone(BASS[bar], defNext, STEP*3.6, 'sine', 0.4);
+      if(i === 0 && bar % 2 === 0) tone(CH[bar][2]*2, defNext, STEP*6, 'sine', 0.07);
+      defNext += STEP; defStep = (defStep + 1) % 32;
+    }
+  }
+  function startDefault(){ if(defTimer) return; defNext = actx.currentTime + 0.05; defStep = 0; defTimer = setInterval(sched, 25); }
+  function stopDefault(){ if(defTimer){ clearInterval(defTimer); defTimer = null; } }
+
+  function syncMusic(){
+    if(!started || !ensureAudio()) return;
+    if(actx.state === 'suspended') actx.resume();
+    applyVol();
+    var on = settings.music !== false;
+    if(hasCustom && customBuf){
+      stopDefault(); musicEl.pause();
+      if(on) startBuf(); else stopBuf();
+    } else if(hasCustom && musicEl){
+      stopDefault();
+      if(on){ var p = musicEl.play(); if(p && p.catch) p.catch(function(err){ if(err && err.name === 'NotSupportedError' && !customBuf) decodeFallback(err.name); }); } else musicEl.pause();
+    } else {
+      if(musicEl) musicEl.pause();
+      stopBuf();
+      if(on) startDefault(); else stopDefault();
+    }
+  }
+  function startBuf(){ if(bufSrc || !customBuf) return; bufSrc = actx.createBufferSource(); bufSrc.buffer = customBuf; bufSrc.loop = true; bufSrc.connect(master); bufSrc.start(0); }
+  function stopBuf(){ if(bufSrc){ try{ bufSrc.stop(); }catch(e){} bufSrc = null; } }
+  function revertDefault(msg){
+    hasCustom = false; customBuf = null; customBlob = null; stopBuf(); settings.musicName = null; save('roamer-settings', settings); idbDel('music');
+    syncMusic(); musicUI(msg);
+  }
+  function decodeFallback(why){
+    // The browser refused to play the file directly (for example the page blocks blob audio). Decode it in memory instead.
+    var blob = customBlob;
+    if(!blob || !ensureAudio()) return revertDefault('Couldn’t play that audio file (' + why + '). Back to the built-in track.');
+    var go = function(ab){
+      var done = false, ok = function(buf){ if(done || blob !== customBlob) return; done = true; customBuf = buf; syncMusic(); musicUI(); }, bad = function(){ if(done || blob !== customBlob) return; done = true; revertDefault('Couldn’t play that audio file (' + why + '). Try an MP3 or WAV.'); };
+      try{ var pr = actx.decodeAudioData(ab, ok, bad); if(pr && pr.catch) pr.catch(function(){}); }catch(e){ bad(); }
+    };
+    if(blob.arrayBuffer) blob.arrayBuffer().then(go, function(){ revertDefault('Couldn’t read that file.'); });
+    else { var fr = new FileReader(); fr.onload = function(){ go(fr.result); }; fr.onerror = function(){ revertDefault('Couldn’t read that file.'); }; fr.readAsArrayBuffer(blob); }
+  }
+  function setCustom(blob){
+    customBlob = blob; customBuf = null; stopBuf();
+    if(customUrl) URL.revokeObjectURL(customUrl);
+    customUrl = URL.createObjectURL(blob);
+    if(!musicEl){
+      musicEl = new Audio(); musicEl.loop = true; musicEl.preload = 'auto';
+      musicEl.onerror = function(){
+        if(!hasCustom || customBuf) return;
+        decodeFallback('error ' + (musicEl.error ? musicEl.error.code : '?'));
+      };
+    }
+    musicEl.src = customUrl; applyVol();
+  }
+  function musicUI(msg){
+    $('mOn').checked = settings.music !== false;
+    $('vol').value = Math.round(settings.vol*100);
+    $('volv').textContent = Math.round(settings.vol*100) + '%';
+    $('mReset').disabled = !hasCustom;
+    $('mmsg').textContent = msg || (hasCustom ? 'Playing: ' + (settings.musicName || 'your music') : 'Playing the built-in track.');
+  }
+  function firstGesture(){
+    if(started) return;
+    started = true; syncMusic();
+    document.removeEventListener('pointerdown', firstGesture, true);
+    document.removeEventListener('keydown', firstGesture, true);
+  }
+  document.addEventListener('pointerdown', firstGesture, true);
+  document.addEventListener('keydown', firstGesture, true);
+  document.addEventListener('visibilitychange', function(){
+    if(!actx) return;
+    if(document.hidden) actx.suspend(); else if(started) actx.resume();
+  });
+
+  $('mOn').onchange = function(){ settings.music = $('mOn').checked; save('roamer-settings', settings); started = true; syncMusic(); };
+  $('vol').oninput = function(){
+    settings.vol = $('vol').value/100; $('volv').textContent = $('vol').value + '%';
+    save('roamer-settings', settings); started = true; syncMusic();
+  };
+  $('mUp').onclick = function(){ $('mfile').click(); };
+  $('mReset').onclick = function(){
+    started = true; revertDefault('Back to the built-in track.');
+  };
+  $('mfile').onchange = function(e){
+    var f = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if(!f) return;
+    if(f.type.indexOf('audio/') !== 0 && f.type !== '' && f.type.indexOf('video/') !== 0 && !/\.(mp3|wav|ogg|oga|m4a|aac|flac|opus|webm)$/i.test(f.name)){ musicUI('That file isn’t audio. Choose an MP3, WAV, OGG or M4A.'); return; }
+    if(f.size > 30*1024*1024){ musicUI('That file is too large (30 MB max).'); return; }
+    hasCustom = true; settings.musicName = f.name; setCustom(f);
+    save('roamer-settings', settings); started = true; syncMusic();
+    idbPut('music', f, function(ok){ musicUI(ok ? 'Playing: ' + f.name : 'Playing: ' + f.name + ' (this session only, the browser wouldn’t save it).'); });
+    musicUI();
+  };
+  idbGet('music', function(blob){
+    if(blob){ hasCustom = true; setCustom(blob); if(started) syncMusic(); }
+    else if(settings.musicName){ settings.musicName = null; }
+    musicUI();
+  });
+  musicUI();
+
+  // Input
+  var map = {ArrowUp:'u',KeyW:'u',ArrowDown:'d',KeyS:'d',ArrowLeft:'l',KeyA:'l',ArrowRight:'r',KeyD:'r'};
+  window.addEventListener('keydown', function(e){
+    if(!running) return;
+    if(e.code === 'Escape'){ toMenu(); return; }
+    if(map[e.code]){ keys[map[e.code]] = true; e.preventDefault(); }
+  });
+  window.addEventListener('keyup', function(e){ if(map[e.code]) keys[map[e.code]] = false; });
+  window.addEventListener('blur', function(){ keys = {}; });
+  window.addEventListener('beforeunload', function(){ if(running) persist(); });
+
+  // Rendering
+  var cv = $('c'), ctx = cv.getContext('2d'), size = 600, dpr = 1;
+  function resize(){
+    dpr = window.devicePixelRatio || 1;
+    size = Math.floor(Math.min(window.innerWidth, window.innerHeight - 20));
+    cv.style.width = size + 'px'; cv.style.height = size + 'px';
+    cv.width = size*dpr; cv.height = size*dpr;
+  }
+  window.addEventListener('resize', function(){ if(running) resize(); });
+
+  function draw(){
+    var s = size*dpr, m = s*0.05, cell = (s - m*2)/N, dark = matchMedia('(prefers-color-scheme: dark)').matches;
+    ctx.clearRect(0,0,s,s);
+    var light = dark ? '#cfdcd6' : '#dbe5df', deep = dark ? '#3d5c58' : '#5f8179';
+    for(var r=0;r<N;r++) for(var c=0;c<N;c++){
+      ctx.fillStyle = ((r+c)%2 === 0) ? light : deep;
+      ctx.fillRect(m + c*cell, m + r*cell, cell+0.5, cell+0.5);
+    }
+    ctx.lineWidth = 2*dpr; ctx.strokeStyle = deep; ctx.strokeRect(m, m, cell*N, cell*N);
+    ctx.fillStyle = dark ? '#93a8a3' : '#5d6b67';
+    ctx.font = (m*0.5) + 'px "Bricolage Grotesque", system-ui, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for(var i=0;i<N;i++){
+      ctx.fillText('abcdefgh'[i], m + (i+0.5)*cell, s - m*0.5);
+      ctx.fillText(String(N-i), m*0.5, m + (i+0.5)*cell);
+    }
+    for(var a=0;a<attacks.length;a++){
+      var k = attacks[a], al = Math.min(1, k.t/LIGHT);
+      ctx.fillStyle = 'rgba(225,40,40,' + (0.62*al) + ')';
+      if(k.axis === 'h') ctx.fillRect(m, m + k.idx*cell, cell*N, cell); else ctx.fillRect(m + k.idx*cell, m, cell, cell*N);
+    }
+    drawHz(m, cell, false);
+    if(hurt <= 0 || Math.floor(hurt*14) % 2 === 0) drawPiece(ctx, m + state.x*cell, m + state.y*cell, R*cell);
+    drawLasers(m, cell); ctx.font = (cell*0.95) + 'px serif'; ctx.lineJoin = 'round'; ctx.lineWidth = cell*0.06;
+    for(var b=0;b<attacks.length;b++){
+      var q = attacks[b]; if(q.t <= LIGHT + HOLD) continue;
+      var pos = rookPos(q, q.t), rx = q.axis === 'h' ? pos : q.idx + 0.5, ry = q.axis === 'h' ? q.idx + 0.5 : pos;
+      ctx.strokeStyle = '#fff'; ctx.fillStyle = '#1a0d0d';
+      ctx.strokeText('\u265C', m + rx*cell, m + ry*cell); ctx.fillText('\u265C', m + rx*cell, m + ry*cell);
+    }
+    drawHz(m, cell, true);
+  }
+
+  function rookPos(k, t){ var p = Math.min(1, Math.max(0, (t - LIGHT - HOLD)/RUN)); return k.dir > 0 ? -0.5 + p*(N+1) : N + 0.5 - p*(N+1); }
+  function die(){ running = false; keys = {}; savedPos = null; try{ localStorage.removeItem('roamer-pos'); }catch(e){} refresh(); $('score').textContent = 'You lasted ' + elapsed.toFixed(1) + ' seconds.'; show('over'); }
+  function segDist(px, py, ax, ay, bx, by){ var vx = bx - ax, vy = by - ay, l = vx*vx + vy*vy, t = l ? Math.max(0, Math.min(1, ((px-ax)*vx + (py-ay)*vy)/l)) : 0; return Math.hypot(px - (ax + t*vx), py - (ay + t*vy)); }
+  function startLasers(){
+    var edge = Math.floor(Math.random()*4), em = [];
+    for(var i = 0; i < N; i++){ em.push({x: edge < 2 ? i + 0.5 : (edge === 2 ? 0 : N), y: edge < 2 ? (edge === 0 ? 0 : N) : i + 0.5, fired: false}); }
+    return {t: 0, em: em};
+  }
+  function drawLasers(m, cell){
+    if(!lz && !bolts.length) return;
+    ctx.save(); ctx.lineCap = 'round';
+    var px = m + state.x*cell, py = m + state.y*cell;
+    if(lz){
+      for(var i = 0; i < lz.em.length; i++){
+        var e = lz.em[i], ft = POP + i*GAP;
+        if(lz.t > ft + 0.25) continue;
+        var ex = m + e.x*cell, ey = m + e.y*cell, sc = Math.min(1, lz.t/0.2);
+        if(!e.fired){
+          ctx.strokeStyle = 'rgba(255,210,31,' + (0.15 + 0.5*Math.min(1, lz.t/ft)) + ')'; ctx.lineWidth = Math.max(1, cell*0.03);
+          ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(px, py); ctx.stroke();
+        }
+        ctx.fillStyle = '#ffd21f'; ctx.beginPath(); ctx.arc(ex, ey, cell*0.2*sc, 0, Math.PI*2); ctx.fill();
+        ctx.lineWidth = cell*0.04; ctx.strokeStyle = '#6b5200'; ctx.stroke();
+      }
+    }
+    ctx.shadowColor = '#ffd21f'; ctx.shadowBlur = cell*0.25; ctx.strokeStyle = '#ffe566'; ctx.lineWidth = cell*0.1;
+    for(var j = 0; j < bolts.length; j++){
+      var b = bolts[j];
+      ctx.beginPath(); ctx.moveTo(m + (b.x - b.dx*BL)*cell, m + (b.y - b.dy*BL)*cell); ctx.lineTo(m + b.x*cell, m + b.y*cell); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function stepPhase(dt){
+    for(var j = bolts.length - 1; j >= 0; j--){
+      var b = bolts[j]; b.x += b.dx*BOLT*dt; b.y += b.dy*BOLT*dt;
+      if(hurt <= 0 && segDist(state.x, state.y, b.x - b.dx*BL, b.y - b.dy*BL, b.x, b.y) < 0.45){
+        hp -= LDMG; hurt = IFR; bolts.splice(j, 1);
+        if(hp <= 0){ hp = 0; die(); return; }
+        continue;
+      }
+      if(b.x < -2 || b.x > N + 2 || b.y < -2 || b.y > N + 2) bolts.splice(j, 1);
+    }
+    phaseT += dt;
+    if(phase === 'gap'){
+      if(!attacks.length && !hz.length && !bolts.length) startWave(pickWave());
+    } else if(phase !== 'lasers'){
+      if(phaseT >= waveLen) phase = 'gap';
+    } else if(lz){
+      lz.t += dt; var all = true;
+      for(var i = 0; i < lz.em.length; i++){
+        var e = lz.em[i];
+        if(!e.fired && lz.t >= POP + i*GAP){
+          e.fired = true;
+          var dx = state.x - e.x, dy = state.y - e.y, d = Math.hypot(dx, dy) || 1;
+          bolts.push({x: e.x, y: e.y, dx: dx/d, dy: dy/d});
+        }
+        if(!e.fired) all = false;
+      }
+      if(all){
+        if(phaseT < laserLen){ if(lz.t >= POP + lz.em.length*GAP + 0.3) lz = startLasers(); }
+        else if(!bolts.length){ lz = null; phase = 'gap'; phaseT = 0; }
+      }
+    }
+  }
+  function update(dt){
+    elapsed += dt; hurt = Math.max(0, hurt - dt); spawnAcc += dt;
+    while(phase === 'rooks' && spawnAcc >= SPAWN){
+      spawnAcc -= SPAWN;
+      var h = Math.random() < 0.5;
+      attacks.push({axis: h ? 'h' : 'v', idx: Math.max(0, Math.min(N-1, Math.floor(h ? state.y : state.x))), t: 0, dir: Math.random() < 0.5 ? 1 : -1, hit: false});
+    }
+    var iv = INTV[phase];
+    while(iv && spawnAcc >= iv){ spawnAcc -= iv; spawnHz(phase); }
+    for(var i = attacks.length - 1; i >= 0; i--){
+      var k = attacks[i]; k.t += dt;
+      if(k.t > LIGHT + HOLD && !k.hit && hurt <= 0){
+        var a = rookPos(k, Math.max(k.t - dt, LIGHT + HOLD)), b = rookPos(k, k.t);
+        var along = k.axis === 'h' ? state.x : state.y, across = k.axis === 'h' ? state.y : state.x;
+        if(Math.abs(across - (k.idx + 0.5)) < 0.85 && along > Math.min(a, b) - 0.85 && along < Math.max(a, b) + 0.85){
+          k.hit = true; hp -= DMG; hurt = IFR;
+          if(hp <= 0){ hp = 0; $('hp').style.width = '0%'; die(); return; }
+        }
+      }
+      if(k.t > LIGHT + HOLD + RUN) attacks.splice(i, 1);
+    }
+    updateHz(dt); if(!running) return;
+    stepPhase(dt); if(!running) return; $('hp').style.width = hp + '%'; $('tm').textContent = elapsed.toFixed(1) + 's';
+  }
+  function loop(t){
+    if(!running) return;
+    var dt = Math.min(0.05, (t - last)/1000); last = t;
+    var dx = (keys.r?1:0) - (keys.l?1:0), dy = (keys.d?1:0) - (keys.u?1:0);
+    if(dx || dy){
+      var len = Math.hypot(dx, dy);
+      state.x = Math.max(R, Math.min(N - R, state.x + dx/len*SPEED*dt));
+      state.y = Math.max(R, Math.min(N - R, state.y + dy/len*SPEED*dt));
+    }
+    update(dt); draw();
+    requestAnimationFrame(loop);
+  }
+  setInterval(function(){ if(running) persist(); }, 2000);
+})();
+</script>
+</body>
+</html>
