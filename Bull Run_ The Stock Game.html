@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bull Run: The Stock Game</title>
+<meta name="claude:search" content="A stock trading game. Start from a main menu with New Game, Continue and Settings, then buy and sell six fictional stocks day by day, react to news events, and try to finish with the highest net worth. Clean dashboard look with price charts; similar to a market simulator.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f4f6fa;--panel:#fff;--tx:#1a2233;--mut:#6b7686;--up:#138a4a;--dn:#d33a3a;--ac:#2563eb;--bd:#dde3ec;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1420;--panel:#172033;--tx:#e6ebf5;--mut:#8b97ab;--up:#34d27b;--dn:#ff6b6b;--ac:#5b8cff;--bd:#26324a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e1420;--panel:#172033;--tx:#e6ebf5;--mut:#8b97ab;--up:#34d27b;--dn:#ff6b6b;--ac:#5b8cff;--bd:#26324a;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh}
+.hidden{display:none!important}
+.screen{max-width:960px;margin:0 auto;padding:16px}
+.center{text-align:center;padding-top:10vh}
+h1{font-size:clamp(2rem,7vw,3.2rem);margin:0 0 6px}
+.sub{color:var(--mut);margin:0 0 28px}
+button,select{font:inherit;color:var(--tx)}
+.btn{display:block;width:min(280px,100%);margin:10px auto;padding:13px 18px;border-radius:10px;border:1px solid var(--bd);background:var(--panel);cursor:pointer;font-weight:600}
+.btn:hover:not(:disabled){border-color:var(--ac)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.pri{background:var(--ac);border-color:var(--ac);color:#fff}
+.card{background:var(--panel);border:1px solid var(--bd);border-radius:12px;padding:14px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px}
+.stat small{display:block;color:var(--mut);font-size:.75rem}
+.stat b{font-size:1.05rem}
+.main{display:grid;grid-template-columns:1fr 1.3fr;gap:10px}
+.row{display:flex;justify-content:space-between;align-items:center;padding:9px 10px;border-radius:8px;cursor:pointer;border:1px solid transparent}
+.row:hover{background:var(--bg)}
+.row.sel{border-color:var(--ac);background:var(--bg)}
+.row small{color:var(--mut);display:block}
+.up{color:var(--up)}.dn{color:var(--dn)}
+canvas{width:100%;height:170px;display:block;margin:8px 0}
+.trade{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.trade input{width:80px;padding:9px;border-radius:8px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font:inherit}
+.trade button{padding:9px 14px;border-radius:8px;border:1px solid var(--bd);background:var(--panel);cursor:pointer;font-weight:600}
+.buy{background:var(--up)!important;color:#fff!important;border-color:var(--up)!important}
+.sell{background:var(--dn)!important;color:#fff!important;border-color:var(--dn)!important}
+.bar{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.bar button{padding:10px 16px;border-radius:8px;border:1px solid var(--bd);background:var(--panel);cursor:pointer;font-weight:600}
+.news{margin:10px 0;padding:10px 12px;border-left:4px solid var(--ac);background:var(--panel);border-radius:6px;min-height:42px}
+label{display:block;margin:14px 0 4px;font-weight:600}
+select{width:100%;padding:10px;border-radius:8px;border:1px solid var(--bd);background:var(--panel)}
+.set{max-width:420px;margin:0 auto}
+@media(max-width:700px){.main{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+
+<div id="menu" class="screen center">
+  <h1>📈 Bull Run</h1>
+  <p class="sub">Buy low, sell high, and make the most money you can.</p>
+  <button class="btn pri" id="bNew">New Game</button>
+  <button class="btn" id="bCont">Continue</button>
+  <button class="btn" id="bSet">Settings</button>
+  <p class="sub" id="best" style="margin-top:24px"></p>
+</div>
+
+<div id="settings" class="screen hidden">
+  <div class="set">
+    <h1 style="font-size:2rem">Settings</h1>
+    <p class="sub" style="margin-bottom:6px">These apply to your next New Game. You pick the number of days when you start one.</p>
+    <label for="sCash">Starting cash</label>
+    <select id="sCash"><option value="5000">$5,000</option><option value="10000">$10,000</option><option value="50000">$50,000</option></select>
+    <label for="sVol">Market volatility</label>
+    <select id="sVol"><option value="0.6">Calm</option><option value="1">Normal</option><option value="1.6">Wild</option></select>
+    <label for="sTheme">Theme</label>
+    <select id="sTheme"><option value="auto">Match device</option><option value="light">Light</option><option value="dark">Dark</option></select>
+    <button class="btn" id="bReset" style="margin-top:22px">Erase save &amp; high score</button>
+    <button class="btn pri" id="bBack">Back</button>
+  </div>
+</div>
+
+<div id="setup" class="screen hidden">
+  <div class="set">
+    <h1 style="font-size:2rem">New Game</h1>
+    <p class="sub" style="margin-bottom:6px">Choose how many days the market runs.</p>
+    <label for="nDays">Number of days (60–600)</label>
+    <input id="nDays" type="number" min="60" max="600" step="1" inputmode="numeric" style="width:100%;padding:10px;border-radius:8px;border:1px solid var(--bd);background:var(--panel);color:var(--tx);font:inherit">
+    <input id="nRange" type="range" min="60" max="600" step="1" style="width:100%;margin-top:12px" aria-label="Number of days">
+    <button class="btn pri" id="bStart" style="margin-top:22px">Start Game</button>
+    <button class="btn" id="bSetupBack">Back</button>
+  </div>
+</div>
+
+<div id="game" class="screen hidden">
+  <div class="stats">
+    <div class="card stat"><small>Day</small><b id="gDay"></b></div>
+    <div class="card stat"><small>Cash</small><b id="gCash"></b></div>
+    <div class="card stat"><small>Net worth</small><b id="gNet"></b></div>
+    <div class="card stat"><small>Profit</small><b id="gPL"></b></div>
+  </div>
+  <div class="main">
+    <div class="card" id="list"></div>
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:baseline"><b id="dName"></b><b id="dPrice"></b></div>
+      <canvas id="chart"></canvas>
+      <p id="dOwn" style="margin:0 0 10px;color:var(--mut)"></p>
+      <div class="trade">
+        <input id="qty" type="number" min="1" value="1" inputmode="numeric" aria-label="Shares">
+        <button id="bMax">Max</button>
+        <button id="bAll">All</button>
+        <button class="buy" id="bBuy">Buy</button>
+        <button class="sell" id="bSell">Sell</button>
+      </div>
+    </div>
+  </div>
+  <div class="news" id="news"></div>
+  <div class="bar">
+    <button id="bNext">Next Day ▶</button>
+    <button id="bAuto">Auto: Off</button>
+    <button id="bEnd">Cash Out &amp; Finish</button>
+    <button id="bMenu">Menu</button>
+  </div>
+</div>
+
+<div id="end" class="screen hidden center">
+  <h1 id="eTitle"></h1>
+  <p class="sub" id="eText"></p>
+  <button class="btn pri" id="bAgain">Play Again</button>
+  <button class="btn" id="bHome">Main Menu</button>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const STOCKS=[
+ {t:'ZAP',n:'Zapco Energy',p:48,d:.002,v:.035},
+ {t:'MEOW',n:'Meowmix Pet Foods',p:32,d:.001,v:.012},
+ {t:'BYTE',n:'ByteForge Software',p:120,d:.003,v:.03},
+ {t:'GOLD',n:'Goldleaf Mining',p:22,d:0,v:.045},
+ {t:'RIDE',n:'RoadRunner Motors',p:65,d:.001,v:.025},
+ {t:'MOON',n:'Moonshot Space',p:8,d:.001,v:.08}
+];
+const GOOD=['{n} beats earnings expectations!','{n} lands a huge contract.','{n} announces a surprise breakthrough.'];
+const BAD=['{n} recalls its flagship product.','{n} CEO resigns amid scandal.','{n} misses earnings badly.'];
+const SK='bullrun_save',ST='bullrun_settings',BK='bullrun_best';
+let G=null,sel=0,auto=null,cfg={cash:10000,days:60,vol:1,theme:'auto'};
+
+function lsGet(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}}
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+function lsDel(k){try{localStorage.removeItem(k)}catch(e){}}
+const $f=n=>'$'+n.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+const randn=()=>Math.sqrt(-2*Math.log(1-Math.random()))*Math.cos(2*Math.PI*Math.random());
+
+function show(id){['menu','settings','setup','game','end'].forEach(s=>$(s).classList.toggle('hidden',s!==id));if(id!=='game')stopAuto();if(id==='menu')refreshMenu()}
+function applyTheme(){const r=document.documentElement;if(cfg.theme==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',cfg.theme)}
+function refreshMenu(){
+  $('bCont').disabled=!lsGet(SK);
+  const b=lsGet(BK);$('best').textContent=b?'Best net worth: '+$f(b):'';
+}
+function net(){return G.cash+STOCKS.reduce((s,_,i)=>s+G.hold[i]*G.price[i],0)}
+
+function newGame(){
+  G={day:0,cash:cfg.cash,start:cfg.cash,days:cfg.days,vol:cfg.vol,
+     price:STOCKS.map(s=>s.p),hist:STOCKS.map(s=>[s.p]),
+     hold:STOCKS.map(()=>0),cost:STOCKS.map(()=>0),news:'Markets open. Good luck!'};
+  sel=0;lsSet(SK,G);show('game');render();
+}
+function nextDay(){
+  G.day++;
+  let msg='A quiet day on the market.';
+  const ev=Math.random()<.35?Math.floor(Math.random()*STOCKS.length):-1;
+  STOCKS.forEach((s,i)=>{
+    let r=s.d+s.v*G.vol*randn();
+    if(i===ev){const up=Math.random()<.5;r+=(up?1:-1)*(.08+Math.random()*.1)*Math.min(G.vol,1.3);
+      msg=(up?'📰 ':'⚠️ ')+(up?GOOD:BAD)[Math.floor(Math.random()*3)].replace('{n}',s.n)}
+    G.price[i]=Math.max(.5,+(G.price[i]*Math.exp(r)).toFixed(2));
+    G.hist[i].push(G.price[i]);
+  });
+  G.news='Day '+G.day+': '+msg;
+  if(G.day>=G.days){finish();return}
+  lsSet(SK,G);render();
+}
+function trade(buy){
+  const q=Math.floor(+$('qty').value),p=G.price[sel];
+  if(!(q>0))return flash('Enter a number of shares.');
+  if(buy){
+    if(q*p>G.cash+1e-9)return flash('Not enough cash for that many shares.');
+    G.cost[sel]+=q*p;G.hold[sel]+=q;G.cash-=q*p;
+  }else{
+    if(q>G.hold[sel])return flash('You don’t own that many shares.');
+    const avg=G.cost[sel]/G.hold[sel];G.cost[sel]-=avg*q;G.hold[sel]-=q;G.cash+=q*p;
+    if(G.hold[sel]===0)G.cost[sel]=0;
+  }
+  G.cash=+G.cash.toFixed(2);lsSet(SK,G);render();
+}
+function flash(m){$('news').textContent=m}
+
+function render(){
+  const n=net(),pl=n-G.start;
+  $('gDay').textContent=G.day+' / '+G.days;
+  $('gCash').textContent=$f(G.cash);
+  $('gNet').textContent=$f(n);
+  $('gPL').textContent=(pl>=0?'+':'')+$f(pl);$('gPL').className=pl>=0?'up':'dn';
+  $('list').innerHTML=STOCKS.map((s,i)=>{
+    const h=G.hist[i],prev=h.length>1?h[h.length-2]:h[0],ch=(G.price[i]/prev-1)*100;
+    return `<div class="row ${i===sel?'sel':''}" data-i="${i}"><div><b>${s.t}</b><small>${s.n}${G.hold[i]?' · own '+G.hold[i]:''}</small></div>
+    <div style="text-align:right"><b>${$f(G.price[i])}</b><small class="${ch>=0?'up':'dn'}">${ch>=0?'▲':'▼'} ${Math.abs(ch).toFixed(1)}%</small></div></div>`}).join('');
+  const s=STOCKS[sel],h=G.hold[sel];
+  $('dName').textContent=s.t+' · '+s.n;$('dPrice').textContent=$f(G.price[sel]);
+  let own='You own '+h+' share'+(h===1?'':'s');
+  if(h){const v=h*G.price[sel]-G.cost[sel];own+=' · avg cost '+$f(G.cost[sel]/h)+' · P/L '+(v>=0?'+':'')+$f(v)}
+  $('dOwn').textContent=own;
+  $('news').textContent=G.news;
+  drawChart();
+}
+function drawChart(){
+  const c=$('chart'),dpr=window.devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;
+  if(!w)return;c.width=w*dpr;c.height=h*dpr;
+  const x=c.getContext('2d');x.scale(dpr,dpr);
+  const d=G.hist[sel],mn=Math.min(...d),mx=Math.max(...d),rg=(mx-mn)||1,pad=8;
+  const cs=getComputedStyle(document.documentElement);
+  const col=d[d.length-1]>=d[0]?cs.getPropertyValue('--up'):cs.getPropertyValue('--dn');
+  x.strokeStyle=cs.getPropertyValue('--bd');x.lineWidth=1;x.strokeRect(.5,.5,w-1,h-1);
+  x.strokeStyle=col.trim();x.lineWidth=2;x.beginPath();
+  d.forEach((v,i)=>{const px=d.length>1?pad+i*(w-2*pad)/(d.length-1):w/2,py=h-pad-(v-mn)/rg*(h-2*pad);i?x.lineTo(px,py):x.moveTo(px,py)});
+  x.stroke();
+}
+function finish(){
+  stopAuto();
+  const n=net(),pl=n-G.start,pct=pl/G.start*100;
+  const b=lsGet(BK);let rec='';
+  if(!b||n>b){lsSet(BK,n);rec=' 🏆 New high score!'}
+  const rank=pct<0?'Paper Hands 🧻':pct<20?'Steady Investor 📊':pct<75?'Market Wizard 🧙':'Wall Street Legend 🐺';
+  $('eTitle').textContent=rank;
+  $('eText').textContent='Final net worth '+$f(n)+' ('+(pl>=0?'+':'')+pct.toFixed(1)+'%) after '+G.day+' days.'+rec;
+  lsDel(SK);show('end');
+}
+function stopAuto(){if(auto){clearInterval(auto);auto=null}$('bAuto').textContent='Auto: Off'}
+function toggleAuto(){
+  if(auto)return stopAuto();
+  $('bAuto').textContent='Auto: On';auto=setInterval(nextDay,1200);
+}
+
+const clampDays=v=>Math.min(600,Math.max(60,Math.round(+v)||60));
+function setDays(v){const d=clampDays(v);$('nDays').value=d;$('nRange').value=d}
+$('bNew').onclick=()=>{setDays(cfg.days);show('setup')};
+$('nRange').oninput=()=>{$('nDays').value=$('nRange').value};
+$('nDays').onchange=()=>setDays($('nDays').value);
+$('bStart').onclick=()=>{cfg.days=clampDays($('nDays').value);lsSet(ST,cfg);newGame()};
+$('bSetupBack').onclick=()=>show('menu');
+$('bCont').onclick=()=>{const s=lsGet(SK);if(s){G=s;sel=0;show('game');render()}};
+$('bSet').onclick=()=>{$('sCash').value=cfg.cash;$('sVol').value=cfg.vol;$('sTheme').value=cfg.theme;show('settings')};
+$('bBack').onclick=()=>{
+  cfg={cash:+$('sCash').value,days:cfg.days,vol:+$('sVol').value,theme:$('sTheme').value};
+  lsSet(ST,cfg);applyTheme();show('menu');
+};
+$('bReset').onclick=()=>{if($('bReset').dataset.sure){lsDel(SK);lsDel(BK);delete $('bReset').dataset.sure;$('bReset').textContent='Erased!'}
+  else{$('bReset').dataset.sure=1;$('bReset').textContent='Tap again to confirm'}};
+$('list').onclick=e=>{const r=e.target.closest('.row');if(r){sel=+r.dataset.i;render()}};
+$('bBuy').onclick=()=>trade(true);
+$('bSell').onclick=()=>trade(false);
+$('bMax').onclick=()=>{$('qty').value=Math.max(1,Math.floor(G.cash/G.price[sel]))};
+$('bAll').onclick=()=>{$('qty').value=Math.max(1,G.hold[sel])};
+$('bNext').onclick=nextDay;
+$('bAuto').onclick=toggleAuto;
+$('bEnd').onclick=finish;
+$('bMenu').onclick=()=>{lsSet(SK,G);show('menu')};
+$('bAgain').onclick=newGame;
+$('bHome').onclick=()=>show('menu');
+window.addEventListener('resize',()=>{if(G&&!$('game').classList.contains('hidden'))drawChart()});
+
+const saved=lsGet(ST);if(saved)cfg=Object.assign(cfg,saved);
+cfg.days=clampDays(cfg.days);
+applyTheme();show('menu');
+</script>
+</body>
+</html>
